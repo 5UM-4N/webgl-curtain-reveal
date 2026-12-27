@@ -22,6 +22,7 @@
       this.active = false;
       this.dragging = false;
       this.onDragDelta = null;
+      this.onClick = null;
 
       // Webcam motion-sensing state
       this.camEnabled = false;
@@ -54,6 +55,9 @@
       };
 
       let lastDragX = 0.5;
+      let downClientX = 0;
+      let downClientY = 0;
+      let didDrag = false;
       this.targetEl.addEventListener("pointerenter", (e) => {
         const p = toNorm(e);
         this.rawX = p.x;
@@ -68,11 +72,16 @@
         this.rawX = p.x;
         this.rawY = p.y;
         this.active = true;
-        if (this.dragging && this.onDragDelta) {
-          const dx = p.x - lastDragX;
-          // Dragging outward from center opens; inward closes
-          const outward = p.x < 0.5 ? -dx : dx;
-          this.onDragDelta(outward * 2.2);
+        if (this.dragging) {
+          if (!didDrag && Math.hypot(e.clientX - downClientX, e.clientY - downClientY) > 7) {
+            didDrag = true;
+          }
+          if (didDrag && this.onDragDelta) {
+            const dx = p.x - lastDragX;
+            // Dragging outward from center opens; inward closes
+            const outward = p.x < 0.5 ? -dx : dx;
+            this.onDragDelta(outward * 2.2);
+          }
           lastDragX = p.x;
         }
       });
@@ -84,17 +93,27 @@
         this.rawY = p.y;
         this.dragging = true;
         this.active = true;
+        didDrag = false;
+        downClientX = e.clientX;
+        downClientY = e.clientY;
         lastDragX = p.x;
         if (this.targetEl.setPointerCapture) {
           try { this.targetEl.setPointerCapture(e.pointerId); } catch (_) {}
         }
       });
 
-      const endDrag = () => {
+      this.targetEl.addEventListener("pointerup", (e) => {
+        const wasClick = this.dragging && !didDrag;
         this.dragging = false;
-      };
-      this.targetEl.addEventListener("pointerup", endDrag);
-      this.targetEl.addEventListener("pointercancel", endDrag);
+        didDrag = false;
+        if (wasClick && this.onClick) {
+          this.onClick(toNorm(e));
+        }
+      });
+      this.targetEl.addEventListener("pointercancel", () => {
+        this.dragging = false;
+        didDrag = false;
+      });
       this.targetEl.addEventListener("pointerleave", () => {
         if (!this.dragging) {
           this.active = false;

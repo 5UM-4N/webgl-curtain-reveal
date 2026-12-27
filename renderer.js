@@ -163,7 +163,7 @@
 
     ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
     ctx.font = "400 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("Move cursor fast to ripple · Click & drag to part · Drop any photo to replace stage", 800, 550);
+    ctx.fillText("Click anywhere or press Space to toggle · Move fast to ripple · Drag to part", 800, 550);
 
     return c;
   }
@@ -198,6 +198,10 @@
 
       this.sim = new global.CurtainSimulation(72, 48);
       this.sensor = new global.MotionSensor(this.canvas);
+      this.sensor.onClick = () => {
+        this.sim.toggle();
+        this.syncOpenLabel();
+      };
       this.sensor.onDragDelta = (delta) => {
         this.sim.setTarget(this.sim.targetOpen + delta);
         this.syncOpenLabel();
@@ -216,6 +220,7 @@
       this.energyFill = document.getElementById("hudEnergyFill");
       this.openDisplay = document.getElementById("hudOpen");
       this.senseDisplay = document.getElementById("hudSense");
+      this.clickHint = document.getElementById("clickHint");
 
       requestAnimationFrame((now) => this.frame(now));
     }
@@ -550,7 +555,9 @@
         this.fpsClock = now;
       }
       if (this.energyFill) this.energyFill.style.width = `${Math.round(energy * 100)}%`;
-      if (this.openDisplay) this.openDisplay.textContent = `${Math.round(Math.max(0, Math.min(1, this.sim.open)) * 100)}%`;
+      const openPct = Math.round(Math.max(0, Math.min(1, this.sim.open)) * 100);
+      if (this.openDisplay) this.openDisplay.textContent = `${openPct}%`;
+      if (this.clickHint) this.clickHint.classList.toggle("is-hidden", openPct > 5);
 
       requestAnimationFrame((t) => this.frame(t));
     }
