@@ -171,50 +171,51 @@
   }
 
   void main() {
-    // Pure smooth geometric mesh normals (no bumpy camo artifacts!)
+    // Double-sided smooth normals eliminate dark triangle edges on steep pleats
     vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
     vec3 V = normalize(uCameraPos - vWorldPos);
 
-    // Subtle ultra-fine silk warp micro-weave (directional vertical shimmer only)
-    float silkThread = 0.965 + 0.035 * sin(vUv.x * 780.0 + sin(vUv.y * 40.0) * 0.6);
+    // Subtle woven fabric micro-thread luminance (warp + weft, zero rocky bump artifacts)
+    float warp = 0.965 + 0.035 * sin(vUv.x * 760.0);
+    float weft = 0.985 + 0.015 * sin(vUv.y * 540.0);
+    float fabricWeave = warp * weft;
 
-    // True fold depth occlusion + directional crevice shadowing
-    float zNorm = smoothstep(-0.19, 0.16, vWorldPos.z);
-    float foldAO = mix(0.055, 1.0, pow(zNorm, 1.35));
+    // Soft sculptural crease AO from smooth Z drapery depth (never crushes slopes to black)
+    float zNorm = smoothstep(-0.14, 0.12, vWorldPos.z);
+    float foldAO = mix(0.24, 1.0, pow(zNorm, 1.1));
 
-    // Three-point Theater Lighting Rig (HDR linear values)
-    // 1. Key Top-Center Theater Spotlight
-    vec3 keyPos = vec3((uCursor.x - 0.5) * 0.7, 1.65, 1.85);
+    // Three-point Theater Lighting Rig (HDR linear space)
+    vec3 keyPos = vec3((uCursor.x - 0.5) * 0.7, 1.65, 1.95);
     vec3 L1 = normalize(keyPos - vWorldPos);
     float dist1 = length(keyPos - vWorldPos);
-    float spotFalloff = 2.6 / (1.0 + 0.22 * dist1 * dist1);
-    float NdotL1 = max(dot(N, L1), 0.0);
+    float spotFalloff = 2.4 / (1.0 + 0.20 * dist1 * dist1);
+    // Soft half-Lambert wrapped diffuse for plush matte fabric softness
+    float wrapL1 = pow(clamp(dot(N, L1) * 0.55 + 0.45, 0.0, 1.0), 1.6);
 
-    // 2. Interactive Cursor Warm Rim/Fill Light
-    vec3 cursorLightPos = vec3((uCursor.x * 2.0 - 1.0) * 1.9, (1.0 - uCursor.y * 2.0) * 1.25, 1.45);
+    vec3 cursorLightPos = vec3((uCursor.x * 2.0 - 1.0) * 1.9, (1.0 - uCursor.y * 2.0) * 1.25, 1.55);
     vec3 L2 = normalize(cursorLightPos - vWorldPos);
     float dist2 = length(cursorLightPos - vWorldPos);
-    float cursorFalloff = 1.45 / (1.0 + 0.55 * dist2 * dist2);
-    float NdotL2 = max(dot(N, L2), 0.0);
+    float cursorFalloff = 1.25 / (1.0 + 0.55 * dist2 * dist2);
+    float wrapL2 = pow(clamp(dot(N, L2) * 0.55 + 0.45, 0.0, 1.0), 1.5);
 
-    // 3. Stage Back-Edge Subsurface Transmission Rim (shines from behind!)
     vec3 backLightDir = normalize(vec3(-vSide * 0.35, 0.15, -1.0));
     float wrapBack = pow(max(0.0, dot(-V, backLightDir)) * 0.5 + 0.5, 2.5);
     float edgeThin = smoothstep(0.18, 0.0, vSide < 0.0 ? (1.0 - vUv.x) : vUv.x);
 
-    // Physically based Charlie Sheen + Deep Wrapped Diffuse
-    vec3 diffuse = uBaseColor * silkThread * foldAO * (
-      vec3(1.0, 0.94, 0.88) * (NdotL1 * spotFalloff * 1.35) +
-      vec3(0.95, 0.82, 0.72) * (NdotL2 * cursorFalloff * 0.85) +
-      vec3(0.10, 0.11, 0.16) * 0.22 // Subtle dark theater ambient fill
+    vec3 diffuse = uBaseColor * fabricWeave * foldAO * (
+      vec3(1.0, 0.94, 0.88) * (wrapL1 * spotFalloff * 1.45) +
+      vec3(0.95, 0.84, 0.76) * (wrapL2 * cursorFalloff * 0.75) +
+      vec3(0.14, 0.15, 0.20) * 0.35
     );
 
-    // Grazing-angle Charlie sheen catches soft luminous velvet halo along fold slopes
-    float sheenRough = mix(0.62, 0.44, vSpeed * 0.45);
+    // Hue-matched Blender Charlie Sheen (broad matte velvet rim glow, zero plastic grey specular)
+    float sheenRough = mix(0.68, 0.52, vSpeed * 0.35);
+    vec3 velvetSheenTint = mix(uSheenColor, uBaseColor * 2.4, 0.35);
     vec3 sheen = (
-      EvalCharlieSheen(N, V, L1, uSheenColor, sheenRough) * spotFalloff * 0.95 +
-      EvalCharlieSheen(N, V, L2, uSheenColor, sheenRough) * cursorFalloff * (0.72 + vSpeed * 0.65)
-    ) * mix(0.24, 1.0, foldAO);
+      EvalCharlieSheen(N, V, L1, velvetSheenTint, sheenRough) * spotFalloff * 0.72 +
+      EvalCharlieSheen(N, V, L2, velvetSheenTint, sheenRough) * cursorFalloff * (0.52 + vSpeed * 0.55)
+    ) * mix(0.32, 1.0, foldAO);
 
     // Subsurface velvet glow along parting inner edge & kinetic velocity folds
     vec3 transmission = uBaseColor * uRimAccent * (edgeThin * wrapBack * 0.65 + vSpeed * uMotionEnergy * 0.28);
@@ -226,7 +227,7 @@
     // Fine embroidered gold/champagne trim piping along center parting edge
     float innerDist = vSide < 0.0 ? (1.0 - vUv.x) : vUv.x;
     float piping = smoothstep(0.011, 0.002, innerDist);
-    vec3 pipingMat = uRimAccent * (0.35 + 1.45 * NdotL1 + 0.85 * NdotL2);
+    vec3 pipingMat = uRimAccent * (0.35 + 1.35 * wrapL1 + 0.75 * wrapL2);
 
     vec3 hdrColor = (diffuse + sheen + transmission) * topShadow * floorBounce;
     hdrColor = mix(hdrColor, pipingMat, piping * 0.82);

@@ -26,13 +26,13 @@
       rim: [1.28, 0.95, 0.38],
     },
     obsidian: {
-      base: [0.024, 0.025, 0.032],
-      sheen: [0.36, 0.38, 0.46],
+      base: [0.028, 0.029, 0.036],
+      sheen: [0.14, 0.145, 0.18],
       rim: [1.35, 0.94, 0.36],
     },
     pearl: {
       base: [0.28, 0.27, 0.31],
-      sheen: [0.92, 0.95, 1.05],
+      sheen: [0.58, 0.62, 0.72],
       rim: [0.78, 1.02, 1.32],
     },
   };
@@ -196,7 +196,7 @@
         this.params.reducedMotion = e.matches;
       });
 
-      this.sim = new global.CurtainSimulation(58, 36);
+      this.sim = new global.CurtainSimulation(72, 48);
       this.sensor = new global.MotionSensor(this.canvas);
       this.sensor.onDragDelta = (delta) => {
         this.sim.setTarget(this.sim.targetOpen + delta);

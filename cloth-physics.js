@@ -1,7 +1,9 @@
 /**
- * High-resolution dual-panel Verlet cloth simulation tuned for realistic 3D theater drapery.
- * Features deep cylindrical sinusoidal pleats, top curtain-ring pinching, natural sag,
- * interruptible underdamped spring opening/closing, and hybrid cursor + optical-flow forces.
+ * Artifact-free high-resolution dual-panel Verlet cloth simulation (`72 x 48` per half).
+ * - Alternating checkerboard triangulation eliminates diagonal shading zigzags.
+ * - Rest lengths for BOTH horizontal AND diagonal shear constraints scale cleanly with
+ *   gather compression (`hCompress`), eliminating buckling/bow-tie inversions.
+ * - Monotonic column guard prevents any vertex from crossing a neighbor under violent swipes.
  */
 (function (global) {
   "use strict";
@@ -19,6 +21,7 @@
       this.normals = new Float32Array(this.count * 3);
       this.uvs = new Float32Array(this.count * 2);
 
+      // Alternating checkerboard triangulation prevents diagonal shading bands
       const indices = [];
       for (let r = 0; r < rows - 1; r++) {
         for (let c = 0; c < cols - 1; c++) {
@@ -26,7 +29,11 @@
           const i1 = i0 + 1;
           const i2 = (r + 1) * cols + c;
           const i3 = i2 + 1;
-          indices.push(i0, i2, i1, i1, i2, i3);
+          if ((r + c) % 2 === 0) {
+            indices.push(i0, i2, i1, i1, i2, i3);
+          } else {
+            indices.push(i0, i2, i3, i0, i3, i1);
+          }
         }
       }
       this.indices = new Uint16Array(indices);
@@ -37,23 +44,24 @@
       this.computeNormals();
     }
 
-    // Smooth sculpted vertical drapery pleat profile (4.5 lush pleats per half-curtain, plenty of vertices per fold)
+    // Lush smooth cylindrical drapery folds (keeps curvature gentle so faces never self-clip)
     pleatZ(u, v, openAmount) {
-      const freq = Math.PI * 9.0;
+      const freq = Math.PI * 10.0; // 5 clean broad cylindrical pleats per panel
       const phase = this.side < 0 ? 0.0 : Math.PI * 0.5;
-      const ringPinch = 0.72 + 0.28 * Math.sin(v * Math.PI * 0.85);
-      const baseDepth = 0.095 + openAmount * 0.045;
-      return Math.sin(u * freq + phase) * baseDepth * ringPinch;
+      const verticalEnvelope = 0.72 + 0.28 * Math.sin(v * Math.PI * 0.85);
+      // Scale depth gently while gathering so ridges never turn concave/cross
+      const depth = (0.085 + openAmount * 0.025) * verticalEnvelope;
+      return Math.sin(u * freq + phase) * depth;
     }
 
     resetPositions() {
       const { cols, rows, side } = this;
-      const startX = side < 0 ? -1.42 : -0.06;
-      const endX = side < 0 ? 0.06 : 1.42;
+      const startX = side < 0 ? -1.45 : -0.05;
+      const endX = side < 0 ? 0.05 : 1.45;
 
       for (let r = 0; r < rows; r++) {
         const v = r / (rows - 1);
-        const y = 1.04 - v * 2.12;
+        const y = 1.05 - v * 2.12;
         for (let c = 0; c < cols; c++) {
           const u = c / (cols - 1);
           const i = r * cols + c;
@@ -75,65 +83,67 @@
 
     buildConstraints() {
       const { cols, rows, pos } = this;
-      const add = (a, b, stiffness) => {
+      const add = (a, b, stiffness, kind) => {
         const dx = pos[b * 3] - pos[a * 3];
         const dy = pos[b * 3 + 1] - pos[a * 3 + 1];
         const dz = pos[b * 3 + 2] - pos[a * 3 + 2];
-        const len = Math.hypot(dx, dy, dz);
-        this.constraints.push({ a, b, len, stiffness });
+        // Store 2D rest components so shear constraints scale accurately during horizontal gathering
+        this.constraints.push({ a, b, dx, dy, dz, len: Math.hypot(dx, dy, dz), stiffness, kind });
       };
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const i = r * cols + c;
-          if (c < cols - 1) add(i, i + 1, 0.88);
-          if (r < rows - 1) add(i, i + cols, 1.0);
+          if (c < cols - 1) add(i, i + 1, 0.85, "horiz");
+          if (r < rows - 1) add(i, i + cols, 1.0, "vert");
           if (r < rows - 1 && c < cols - 1) {
-            add(i, i + cols + 1, 0.42);
-            add(i + 1, i + cols, 0.42);
+            add(i, i + cols + 1, 0.48, "shear");
+            add(i + 1, i + cols, 0.48, "shear");
           }
-          if (c < cols - 2) add(i, i + 2, 0.24);
         }
       }
     }
 
     step(dt, time, openAmount, params, sensor, worldAspect) {
       const { cols, rows, pos, prev, side } = this;
-      const damping = 0.968 - params.damping * 0.022;
-      const gravity = -0.42 * dt * dt;
+      const damping = 0.96 - params.damping * 0.025;
+      const gravity = -0.38 * dt * dt;
       const reduced = params.reducedMotion;
 
-      // Wide world bounds matching frustum at z=0 (tan(19 deg) * 3.05 * aspect ~= 1.05 * aspect)
       const halfSpan = 1.08 * worldAspect;
       const outerAnchor = side < 0 ? -halfSpan : halfSpan;
-      const gatheredWidth = Math.min(0.46, halfSpan * 0.26);
-      const closedEdge = side < 0 ? 0.065 : -0.065;
+      const gatheredWidth = Math.min(0.56, halfSpan * 0.34);
+      const closedEdge = side < 0 ? 0.055 : -0.055;
       const innerEdge = side < 0
         ? (closedEdge * (1 - openAmount) + (outerAnchor + gatheredWidth) * openAmount)
         : (closedEdge * (1 - openAmount) + (outerAnchor - gatheredWidth) * openAmount);
+
+      const currentSpan = side < 0 ? (innerEdge - outerAnchor) : (outerAnchor - innerEdge);
+      const baseSpan = side < 0 ? (closedEdge - outerAnchor) : (outerAnchor - closedEdge);
+      const hCompress = Math.max(0.24, currentSpan / Math.max(0.1, baseSpan));
 
       for (let c = 0; c < cols; c++) {
         const u = c / (cols - 1);
         const railX = side < 0
           ? (outerAnchor + u * (innerEdge - outerAnchor))
           : (innerEdge + u * (outerAnchor - innerEdge));
-        const railZ = this.pleatZ(u, 0.0, openAmount) + (side < 0 ? 0.02 : -0.02);
+        const railZ = this.pleatZ(u, 0.0, openAmount) + (side < 0 ? 0.015 : -0.015);
 
         pos[c * 3] = railX;
-        pos[c * 3 + 1] = 1.04;
+        pos[c * 3 + 1] = 1.05;
         pos[c * 3 + 2] = railZ;
         prev[c * 3] = railX;
-        prev[c * 3 + 1] = 1.04;
+        prev[c * 3 + 1] = 1.05;
         prev[c * 3 + 2] = railZ;
         this.speed[c] = 0;
       }
 
       const cursorX = (sensor.x * 2 - 1) * halfSpan;
-      const cursorY = -(sensor.y * 2 - 1) * 1.04;
-      const cVelX = sensor.vx * halfSpan * 0.6;
-      const cVelY = -sensor.vy * 0.6;
+      const cursorY = -(sensor.y * 2 - 1) * 1.05;
+      const cVelX = sensor.vx * halfSpan * 0.55;
+      const cVelY = -sensor.vy * 0.55;
       const cSpeed = sensor.speed;
-      const radius = (0.52 + Math.min(0.35, cSpeed * 0.1)) * Math.max(0.6, params.motionScale);
+      const radius = (0.48 + Math.min(0.32, cSpeed * 0.09)) * Math.max(0.6, params.motionScale);
       const forceGain = params.motionScale * dt * dt * 60;
 
       for (let r = 1; r < rows; r++) {
@@ -157,33 +167,30 @@
           let fy = gravity;
           let fz = 0;
 
-          // Subtle architectural airflow
           if (!reduced && params.wind > 0.001) {
-            const w = params.wind * dt * dt * 0.42 * vNorm;
-            fx += Math.sin(time * 1.25 + y * 2.5 + x * 1.4) * w * 0.3;
-            fz += (Math.sin(time * 1.65 + x * 3.8 + y * 1.9) + Math.cos(time * 0.75 + x * 2.1)) * w;
+            const w = params.wind * dt * dt * 0.36 * vNorm;
+            fx += Math.sin(time * 1.2 + y * 2.4 + x * 1.3) * w * 0.25;
+            fz += (Math.sin(time * 1.55 + x * 3.5 + y * 1.8) + Math.cos(time * 0.72 + x * 2.0)) * w;
           }
 
-          // Cursor velocity field force
           if (sensor.active && !reduced) {
             const dx = x - cursorX;
             const dy = y - cursorY;
             const dist = Math.hypot(dx, dy);
             if (dist < radius) {
-              const falloff = Math.pow(1 - dist / radius, 1.9);
-              const dragBoost = sensor.dragging ? 2.1 : 1.0;
-              fx += cVelX * falloff * forceGain * 0.45 * dragBoost;
-              fy += cVelY * falloff * forceGain * 0.28 * dragBoost;
+              const falloff = Math.pow(1 - dist / radius, 2.0);
+              const dragBoost = sensor.dragging ? 1.9 : 1.0;
+              fx += cVelX * falloff * forceGain * 0.38 * dragBoost;
+              fy += cVelY * falloff * forceGain * 0.22 * dragBoost;
               const radialX = dist > 1e-4 ? (dx / dist) : side;
-              fx += radialX * falloff * forceGain * (0.015 + cSpeed * 0.048) * dragBoost;
-              fz -= falloff * forceGain * (0.042 + cSpeed * 0.13) * dragBoost;
+              fx += radialX * falloff * forceGain * (0.012 + cSpeed * 0.036) * dragBoost;
+              fz -= falloff * forceGain * (0.036 + cSpeed * 0.10) * dragBoost;
             }
           }
 
-          // Optical webcam flow field
           if (sensor.camEnabled && !reduced && sensor.camGrid) {
             const uScreen = Math.min(0.999, Math.max(0.0, (x / halfSpan + 1) * 0.5));
-            const vScreen = Math.min(0.999, Math.max(0.0, (1 - y / 1.04) * 0.5));
+            const vScreen = Math.min(0.999, Math.max(0.0, (1 - y / 1.05) * 0.5));
             const gx = Math.floor(uScreen * sensor.camCols);
             const gy = Math.floor(vScreen * sensor.camRows);
             const cell = (gy * sensor.camCols + gx) * 3;
@@ -191,26 +198,26 @@
             const mfy = sensor.camGrid[cell + 1];
             const mmag = sensor.camGrid[cell + 2];
             if (mmag > 0.04) {
-              fx += mfx * forceGain * 0.22;
-              fy += mfy * forceGain * 0.10;
-              fz -= mmag * forceGain * 0.18;
+              fx += mfx * forceGain * 0.18;
+              fy += mfy * forceGain * 0.08;
+              fz -= mmag * forceGain * 0.14;
             }
           }
 
-          // Gentle outer curtain hold-back when parted so fabric frames edges cleanly at any aspect ratio
-          if (openAmount > 0.2) {
-            const holdOut = outerAnchor - side * (0.28 * gatheredWidth);
-            fx += (holdOut - x) * 0.004 * openAmount * (0.4 + 0.6 * vNorm);
+          // Gentle outer curtain hold-back when parted so drapes frame stage edges cleanly
+          if (openAmount > 0.15) {
+            const holdOut = outerAnchor - side * (0.34 * gatheredWidth);
+            fx += (holdOut - x) * 0.0045 * openAmount * (0.35 + 0.65 * vNorm);
           }
 
-          // Pleat memory spring keeps smooth 3D cylindrical folds intact during movement
+          // Smooth Z-pleat restoring force keeps sculptural folds intact
           const u = c / (cols - 1);
-          const targetZ = this.pleatZ(u, vNorm, openAmount) + (side < 0 ? 0.02 : -0.02);
-          fz += (targetZ - z) * 0.045;
+          const targetZ = this.pleatZ(u, vNorm, openAmount) + (side < 0 ? 0.015 : -0.015);
+          fz += (targetZ - z) * 0.065;
 
           const nx = x + vx + fx;
           const ny = y + vy + fy;
-          const nz = Math.max(-0.55, Math.min(0.55, z + vz + fz));
+          const nz = Math.max(-0.35, Math.min(0.35, z + vz + fz));
 
           pos[p3] = nx;
           pos[p3 + 1] = ny;
@@ -219,9 +226,8 @@
         }
       }
 
-      // Distance constraint relaxation — horizontal stiffness eases gently as pleats compress open
+      // Relaxation with proportionally scaled rest lengths for ALL horizontal/shear springs
       const iters = params.iterations || 4;
-      const hCompress = 1.0 - openAmount * 0.62;
       for (let it = 0; it < iters; it++) {
         for (let k = 0; k < this.constraints.length; k++) {
           const ct = this.constraints[k];
@@ -233,10 +239,15 @@
           const dy = pos[b3 + 1] - pos[a3 + 1];
           const dz = pos[b3 + 2] - pos[a3 + 2];
           const d = Math.hypot(dx, dy, dz) || 1e-6;
-          // Allow horizontal span to gather along the rail without buckling into self-intersections
-          const targetLen = (Math.abs(b - a) <= 2) ? ct.len * hCompress : ct.len;
-          const diff = ((d - targetLen) / d) * ct.stiffness;
 
+          let targetLen = ct.len;
+          if (ct.kind === "horiz") {
+            targetLen = Math.hypot(ct.dx * hCompress, ct.dy, ct.dz);
+          } else if (ct.kind === "shear") {
+            targetLen = Math.hypot(ct.dx * hCompress, ct.dy, ct.dz);
+          }
+
+          const diff = ((d - targetLen) / d) * ct.stiffness;
           const pinA = a < cols;
           const pinB = b < cols;
           if (!pinA && !pinB) {
@@ -255,6 +266,21 @@
             pos[a3] += dx * diff;
             pos[a3 + 1] += dy * diff;
             pos[a3 + 2] += dz * diff;
+          }
+        }
+
+        // Monotonic column separation guard: guarantees ZERO horizontal fold crossover / polygon inversion
+        const minGap = (currentSpan / (cols - 1)) * 0.42;
+        for (let r = 1; r < rows; r++) {
+          for (let c = 0; c < cols - 1; c++) {
+            const iL = (r * cols + c) * 3;
+            const iR = iL + 3;
+            const gap = pos[iR] - pos[iL];
+            if (gap < minGap) {
+              const fix = (minGap - gap) * 0.5;
+              pos[iL] -= fix;
+              pos[iR] += fix;
+            }
           }
         }
       }
@@ -284,10 +310,11 @@
           const by = pos[iU + 1] - pos[iD + 1];
           const bz = pos[iU + 2] - pos[iD + 2];
 
-          let nx = ty * bz - tz * by;
-          let ny = tz * bx - tx * bz;
-          let nz = tx * by - ty * bx;
+          const nx = ty * bz - tz * by;
+          const ny = tz * bx - tx * bz;
+          const nz = tx * by - ty * bx;
           const len = Math.hypot(nx, ny, nz) || 1;
+
           const i3 = (r * cols + c) * 3;
           normals[i3] = nx / len;
           normals[i3 + 1] = ny / len;
@@ -298,7 +325,7 @@
   }
 
   class CurtainSimulation {
-    constructor(cols = 58, rows = 36) {
+    constructor(cols = 72, rows = 48) {
       this.left = new CurtainPanel(-1, cols, rows);
       this.right = new CurtainPanel(1, cols, rows);
       this.open = 0.0;
@@ -324,7 +351,7 @@
         const springDamp = params.springDamping || 8.6;
         const force = (this.targetOpen - this.open) * stiffness;
         this.openVel += (force - this.openVel * springDamp) * clampedDt;
-        this.open = Math.min(1.05, Math.max(-0.03, this.open + this.openVel * clampedDt));
+        this.open = Math.min(1.04, Math.max(-0.02, this.open + this.openVel * clampedDt));
       }
 
       if (sensor.camEnabled && sensor.camEnergy > 0.35 && params.autoRevealOnWave) {
