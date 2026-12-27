@@ -1,0 +1,258 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #05050a;
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+#glCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+#glCanvas:active {
+  cursor: grabbing;
+}
+
+.topbar {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.brand,
+.telemetry {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(8, 10, 18, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.brand .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5d796;
+  box-shadow: 0 0 10px rgba(245, 215, 150, 0.7);
+}
+
+.brand .title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+}
+
+.telemetry {
+  color: rgba(241, 245, 249, 0.84);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.meter-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meter {
+  width: 54px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.meter-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f5d796, #fb7185);
+}
+
+.hud-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 292px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(8, 10, 18, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  z-index: 10;
+}
+
+.hud-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-body {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hud-body[hidden] {
+  display: none;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.9);
+}
+
+.row label {
+  display: flex;
+  justify-content: space-between;
+}
+
+select,
+input[type="range"] {
+  width: 100%;
+  font-size: 12px;
+}
+
+select {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+input[type="range"] {
+  accent-color: #f5d796;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+button,
+.upload-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f8fafc;
+  cursor: pointer;
+  text-align: center;
+  touch-action: manipulation;
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.primary-btn {
+  flex: 1;
+  background: rgba(245, 215, 150, 0.18);
+  border-color: rgba(245, 215, 150, 0.45);
+  color: #fef3c7;
+}
+
+.ghost-btn {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ghost-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.upload-btn input {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .primary-btn:hover {
+    background: rgba(245, 215, 150, 0.28);
+  }
+  .ghost-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+
+button:active,
+.upload-btn:active {
+  transform: scale(0.97);
+}
+
+.cam-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: 11px;
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.cam-preview[hidden] {
+  display: none;
+}
+
+.cam-preview canvas {
+  width: 64px;
+  height: 48px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  image-rendering: pixelated;
+}
+
+.fallback {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #05050a;
+  color: #f8fafc;
+  font-size: 15px;
+}
+
+.fallback[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .upload-btn {
+    transition: none;
+  }
+}
