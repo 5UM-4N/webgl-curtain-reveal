@@ -3,23 +3,24 @@
 ## Original Prompt
 > make the curtain Revealing with adavance motion and motion sacling ,sensing with curcur and effect and animation in webgl
 
-## Next-Level Studio Prompt
+## Next-Level Blender-Grade Studio Prompt
 
-Build a zero-dependency, 60fps interactive **WebGL2 / GLSL Velvet Curtain Reveal & Optical Motion-Sensing Engine** combining physical cloth simulation, procedural surface shading, and dual-mode kinetic input:
+Build a zero-dependency, 60fps interactive **WebGL2 Linear-HDR Velvet Curtain Reveal & Optical Motion-Sensing Engine** featuring physically based cloth simulation, Blender Principled **Charlie Sheen BRDF** microfacet shading, 3D hardware, volumetric stage atmosphere, and Dual Kawase HDR post-processing:
 
-1. **Dual-Panel Verlet Cloth Physics (`44×28` subdivided mesh per half):**
-   - Pin top curtain rings along a dynamic rail that compresses into accordion Z-pleats when parting open (`0% → 100%`).
-   - Drive open/close transitions through an **interruptible underdamped spring** so rapid toggles or pointer grabs carry momentum cleanly instead of restarting keyframes.
-   - Enforce structural, shear, and bending distance constraints across multiple relaxation iterations while keeping vertex arrays cache-friendly in `Float32Array`.
+1. **High-Resolution Verlet Cloth Physics (`58×36` subdivided mesh per half):**
+   - Sculpt **cylindrical sinusoidal drapery pleats** with top curtain-ring pinching and natural catenary sag anchored beneath a **3D Cook-Torrance brass rod**.
+   - Drive open/close transitions through an **interruptible underdamped spring** with adaptive horizontal compression relaxation so deep folds gather cleanly without self-intersection.
+   - Apply gentle outer framing hold-back when parted so the stage stays framed cleanly at any viewport aspect ratio.
 
 2. **Hybrid Motion Sensing & Motion-Scaling Pipeline:**
-   - **Cursor Velocity Field:** Compute frame-rate-independent exponentially smoothed cursor coordinates `(x, y)`, velocity `(vx, vy)`, and scalar kinetic energy `speed`. Scale disturbance radius, radial parting force, Z-billow depth, and edge glow proportionally to gesture speed via a live `Motion Scale` multiplier.
-   - **Direct Drag-to-Part Gesture:** Allow click-and-drag parting from the curtain edge directly in NDC space.
-   - **Optional Local Webcam Optical Flow (`Enable Optical Cam`):** Capture webcam frames locally into an offscreen buffer, perform temporal frame differencing (`|Frame_N - Frame_N-1|`) combined with spatial brightness gradients `(gx, gy)` to extract directional impulse vectors, and feed those forces straight into the Verlet cloth grid—zero cloud uploads.
+   - **Cursor Velocity Field:** Frame-rate-independent smoothed coordinates `(x, y)`, velocity `(vx, vy)`, and kinetic `speed`; dynamically scale disturbance radius, radial parting force, Z-billow amplitude, and sheen energy with pointer velocity via `Motion Scale`, plus direct click-and-drag parting in 3D space.
+   - **Local Webcam Optical Flow:** Toggleable local webcam capture (`getUserMedia`) running temporal frame differencing (`|Frame_N - Frame_N-1|`) and spatial luminance gradients `(gx, gy)` to convert real-world motion into directional cloth impulses—100% locally in-browser.
 
-3. **Procedural GLSL Velvet & Stage Reveal Shaders (WebGL2):**
-   - **Curtain Fragment Shader:** Perturb dynamic Verlet mesh normals with 4-octave FBM micro-fiber noise (`perturbVelvetNormal`), suppress harsh specular highlights, compute grazing-angle **Fresnel velvet rim sheen**, darken deep creases via depth ambient occlusion, and add kinetic chromatic shimmer on fast-moving folds.
-   - **Stage Backdrop Layer:** Reveal any default editorial composition or user-uploaded image underneath with cursor-driven 3D parallax, zoom settle, cast shadow near the curtain edge, and velocity-scaled RGB chromatic aberration.
+3. **Blender Principled Charlie Sheen BRDF & 3-Point Linear-HDR Lighting (`shaders.js`):**
+   - Replace naive normal noise with **smooth sculptural mesh normals** plus **Conty & Kulla (Sony Pictures Imageworks / Blender Principled BSDF) Charlie Sheen (`D_Charlie` + `Vis_Charlie`)**, ultra-fine anisotropic vertical silk thread warp, deep Z-crevice ambient occlusion, and subsurface back-edge transmission.
+   - Light with a **3-point linear-HDR theater rig** (overhead key spotlight, cursor interactive fill/rim light, and rear stage transmission) + 3D metallic brass rod highlights.
 
-4. **UX, Telemetry & Accessibility:**
-   - Provide a real-time HUD displaying sensing mode, open percentage, motion energy bar, and FPS, plus fabric presets (`Crimson`, `Indigo`, `Emerald`, `Obsidian`, `Silver`), `Motion Scale` / `Ambient Sway` sliders, drag-and-drop stage image replacement, and full `@media (prefers-reduced-motion: reduce)` respect.
+4. **Linear HDR FBO Pipeline + Dual Kawase Bloom + ACES Filmic Tone Mapping (`renderer.js`):**
+   - Render the 3D scene (**Stage Spotlight Cone + Volumetric Dust Motes + Brass Rod + Charlie-Sheen Curtains**) into an `RGBA16F` linear HDR Framebuffer Object (`EXT_color_buffer_float`).
+   - Run a **Bright Prefilter + 4-Level Dual Kawase Downsample / Upsample Bloom** chain.
+   - Composite with **screen-space radial seam god-rays**, **Krzysztof Narkowicz ACES Filmic tone mapping**, linear-to-sRGB gamma correction (`1/2.2`), and sub-LSB triangular dithering to eliminate dark velvet banding.

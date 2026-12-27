@@ -1,36 +1,34 @@
 # webgl-curtain-reveal
 
-Zero-dependency **WebGL2 / GLSL Velvet Curtain Reveal & Optical Motion-Sensing Engine** featuring Verlet cloth physics, cursor velocity field force scaling, optional local webcam optical flow, and procedural velvet micro-fiber shaders.
+Zero-dependency, 60 FPS **WebGL2 Linear-HDR Velvet Curtain Reveal & Optical Motion-Sensing Engine** featuring **Blender Principled Charlie Sheen BRDF** velvet shading, high-resolution Verlet drapery physics, Dual Kawase HDR Bloom, ACES Filmic tone mapping, cursor velocity scaling, and optional local webcam optical flow.
 
 - **Live Demo:** https://5um-4n.github.io/webgl-curtain-reveal/
 - **Full Engineered Prompt:** [`PROMPT.md`](PROMPT.md)
 
-## Features
+## Rendering & Physics Architecture
 
-- **Dual-Panel Verlet Cloth Physics ([`cloth-physics.js`](cloth-physics.js)):** `44×28` subdivided mesh per panel with structural + shear + bending constraints, pinned rail rings with accordion Z-pleats, and an interruptible underdamped spring for smooth `Part / Close` transitions (`Space` or drag).
-- **Hybrid Motion Sensing & Motion Scaling ([`motion-sensor.js`](motion-sensor.js)):**
-  - **Cursor Velocity Field:** Tracks pointer velocity and scales ripple radius, Z-billow amplitude, and parting force dynamically with gesture speed.
-  - **Local Webcam Optical Flow:** Toggle **Enable Optical Cam** to run local frame differencing + spatial gradient optical flow in-browser so hand waves physically billow and part the curtain.
-- **Procedural Velvet GLSL Shaders ([`shaders.js`](shaders.js)):** Perturbs dynamic Verlet mesh normals with 4-octave FBM weave noise, computes grazing-angle Fresnel rim sheen, crease occlusion, and velocity-scaled chromatic shimmer + backdrop dispersion.
-- **Custom Stage Backdrops:** Drag and drop any image onto the stage (or click **Stage Image**) to replace the reveal layer underneath.
-- **Accessible by Default:** Respects `prefers-reduced-motion: reduce` and uses explicit GPU-composited transitions on UI controls.
+- **Blender Principled Charlie Sheen BRDF ([`shaders.js`](shaders.js)):** Implements the Conty & Kulla (`D_Charlie` + `Vis_Charlie`) microfacet sheen model in linear HDR space with ultra-fine anisotropic silk-warp shimmer, Z-depth crease occlusion, subsurface back-edge transmission, and embroidered parting-seam piping.
+- **4-Pass Linear HDR Post-Processing ([`renderer.js`](renderer.js)):** Renders the 3D perspective stage, volumetric dust motes, metallic brass curtain rod, and Verlet panels into an `RGBA16F` FBO, extracts HDR highlights, runs a 4-level **Dual Kawase Bloom** downsample/upsample pyramid, and finishes with **ACES Filmic tone mapping**, seam god-rays, and sub-LSB dithering.
+- **Sculpted Verlet Drapery ([`cloth-physics.js`](cloth-physics.js)):** `58×36` vertices per curtain panel (`4,176` vertices total) with deep cylindrical pleats, adaptive gather compression, outer hold-back framing, and an interruptible underdamped open/close spring (`Space` or drag).
+- **Hybrid Motion Sensing ([`motion-sensor.js`](motion-sensor.js)):** Frame-rate-independent cursor velocity force scaling + direct drag-to-part + optional local webcam frame differencing & optical flow (`Enable Optical Cam`).
 
 ## Quick Start
 
-Serve locally or open [`index.html`](index.html):
+Serve locally:
 
 ```bash
 python3 -m http.server 8080
 ```
 
-Then visit `http://localhost:8080`.
+Then open `http://localhost:8080`.
 
 ## Controls
 
-- **`Space`** or **Part Curtain**: Smooth spring toggle open/closed
-- **Move cursor quickly**: Sends velocity-scaled ripple waves and Fresnel sheen across folds
-- **Click & drag**: Physically part or draw the curtains with the pointer
+- **`Space`** or **Part Curtain**: Interruptible spring toggle open/closed
+- **Move cursor quickly**: Sends velocity-scaled kinetic waves, rim light, and RGB dispersion across the folds
+- **Click & drag**: Physically grab and part either velvet panel
 - **Enable Optical Cam**: Uses your webcam locally for motion-driven curtain physics
+- **Drag & drop / Stage Image**: Replace the revealed stage backdrop with any image
 
 ## License
 
